@@ -410,6 +410,48 @@ describe('BlobService.generateSasTokenForBlob — Azure (Azurite)', () => {
     });
 });
 
+describe('BlobService.generateSasTokenForBlob — SAS_UNRESTRICTED_IPS', () => {
+    const vpnIp = '203.0.113.10';
+    let containerName: string;
+    let blobName: string;
+    let url: string;
+
+    before(async () => {
+        await azureService.createBucket(AZURE_CONTAINER);
+        url = await azureService.createObject({
+            containerName: AZURE_CONTAINER,
+            objectName: `sas-unrestricted-test-${Date.now()}.jpg`,
+            fileBuffer: imageBuffer,
+        });
+        ({ containerName, blobName } = azureService.getBlobName(url));
+    });
+
+    afterEach(() => {
+        delete process.env.SAS_UNRESTRICTED_IPS;
+    });
+
+    const parse = (token: string) => new URL(`${url}?${token}`).searchParams;
+
+    it('keeps the sip for IPs that are not in the list', async () => {
+        process.env.SAS_UNRESTRICTED_IPS = vpnIp;
+        const params = parse(await azureService.generateSasTokenForBlob(containerName, blobName, undefined, '198.51.100.7'));
+        expect(params.get('sip')).to.equal('198.51.100.7-198.51.100.7');
+        expect(moment(params.get('se')).diff(moment(params.get('st')), 'minutes')).to.equal(5);
+    });
+
+    it('drops the sip and caps the token to one minute for a listed IP', async () => {
+        process.env.SAS_UNRESTRICTED_IPS = `198.51.100.1, ${vpnIp}`;
+        const params = parse(await azureService.generateSasTokenForBlob(containerName, blobName, moment.duration(7, 'days').asMilliseconds(), vpnIp));
+        expect(params.has('sip')).to.be.false;
+        expect(moment(params.get('se')).diff(moment(params.get('st')), 'seconds')).to.equal(60);
+    });
+
+    it('keeps the sip for everyone when the variable is unset', async () => {
+        const params = parse(await azureService.generateSasTokenForBlob(containerName, blobName, undefined, vpnIp));
+        expect(params.get('sip')).to.equal(`${vpnIp}-${vpnIp}`);
+    });
+});
+
 describe('BlobService.deleteObject — Azure', () => {
     it('deletes an existing object successfully', async () => {
         const objectName = `delete-test-${Date.now()}.jpg`;

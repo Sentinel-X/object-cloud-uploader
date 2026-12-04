@@ -203,6 +203,13 @@ export default class BlobStorageService implements IBlobStorageService {
             protocol = SASProtocol.HttpsAndHttp;
         }
 
+        // VPN clients reach same-region storage through an internal address, so a sip bound to their public IP never matches. For the IPs in SAS_UNRESTRICTED_IPS we drop the sip and cap the token life.
+        const unrestricted = (process.env.SAS_UNRESTRICTED_IPS ?? '').split(',').map((ip) => ip.trim()).filter(Boolean);
+        if (ipAddress && unrestricted.includes(ipAddress)) {
+            ipAddress = undefined;
+            millisecondsDuration = Math.min(millisecondsDuration, 60 * 1000);
+        }
+
         let ipRange;
         if (ipAddress) {
             ipRange = {
