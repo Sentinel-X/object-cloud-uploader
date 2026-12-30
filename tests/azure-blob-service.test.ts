@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import path from 'path';
 import { readFile } from 'fs/promises';
 import moment from 'moment';
+import { BlobServiceClient } from '@azure/storage-blob';
 import BlobService, { BlobConfig } from '../src/blob-service';
 import { InvalidCloudType, InvalidStatusCode } from '../src/services/exceptions';
 
@@ -61,6 +62,35 @@ describe('azure basic bucket operations', () => {
     it('create duplicated container', async () => {
         await azureService.createBucket('duplicated-container');
         await azureService.createBucket('duplicated-container');
+    });
+
+    it('keeps the CORS rules of the storage account when creating a container', async () => {
+        const client = BlobServiceClient.fromConnectionString(AZURE_CONFIG.connectionString!);
+        const { cors: originalCors } = await client.getProperties();
+        const cors = [{
+            allowedHeaders: '*',
+            allowedMethods: 'GET',
+            allowedOrigins: '*',
+            exposedHeaders: '*',
+            maxAgeInSeconds: 3600,
+        }];
+        const containerName = `cors-${Date.now()}`;
+
+        try {
+            await client.setProperties({ cors });
+            await azureService.createObject({
+                containerName,
+                objectName: 'image.jpg',
+                fileBuffer: imageBuffer,
+                contentType: 'image/jpeg',
+                forceContainerCreation: true,
+            });
+
+            expect((await client.getProperties()).cors).to.be.deep.equal(cors);
+        } finally {
+            await azureService.deleteBucket(containerName);
+            await client.setProperties({ cors: originalCors ?? [] });
+        }
     });
 });
 
