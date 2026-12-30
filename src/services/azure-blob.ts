@@ -173,15 +173,6 @@ export default class BlobStorageService implements IBlobStorageService {
     public async createBucket(containerName: string, isPublic = false) {
         try {
             const containerClient = this.blobServiceClient.getContainerClient(containerName);
-            await this.blobServiceClient.setProperties({
-                cors: [{
-                    allowedHeaders: '*',
-                    allowedMethods: 'POST,PUT,GET,HEAD,DELETE,OPTIONS,MERGE,PATCH',
-                    allowedOrigins: '*',
-                    exposedHeaders: '*',
-                    maxAgeInSeconds: 0
-                }]
-            });
             await containerClient.create({
                 access: isPublic ? 'container' : undefined,
             });
